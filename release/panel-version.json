@@ -1,12 +1,12 @@
 {
-  "version": "2.5.67.0",
-  "download_url": "https://raw.githubusercontent.com/enzoicao2-star/COMUNICADOR/8728115d9c055e8831e419faac39480eb55e214f/release/Comunicador.exe",
-  "sha256": "DD133461D0172CEFBF348618F2B3035BF8472C874E990C011C7036C75CF0F948",
-  "summary": "Prepara mídias antes do envio e reúne o controle das imagens ativas.",
+  "version": "2.5.68.0",
+  "download_url": "https://raw.githubusercontent.com/enzoicao2-star/COMUNICADOR/60a1969e1259a5cb3aa10865f4daa9b5fb937b21/release/Comunicador.exe",
+  "sha256": "1213743A47697A6EEB95B6963FF7B596BAEFAC2B506CB5428DADDDF350809558",
+  "summary": "Corrige a conexão do receptor e adiciona atividade periódica no Supabase.",
   "changes": [
-    "A tela de envio indica quando a mídia ainda está carregando e quando está pronta para exibir.",
-    "A central de mídias mostra prévia, posição, tamanho e tempo restante das imagens ativas.",
-    "O histórico explica fila, recebimento pelo receptor, exibição e falha.",
-    "A nebulosa fica estática e as consultas de miniaturas respeitam o intervalo de cinco horas."
+    "O receptor procura o painel na porta correta e reduz tentativas repetidas na rede.",
+    "O log do receptor passa a ter limite de tamanho.",
+    "A instalação reconhece um receptor já ativo e a atualização usa a nuvem quando falta pareamento direto.",
+    "O Supabase recebe uma consulta periódica mesmo quando os painéis estão fechados."
   ]
 }
