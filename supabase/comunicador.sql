@@ -19,6 +19,16 @@ create table if not exists public.system_settings (
 );
 alter table public.system_settings add column if not exists global_config jsonb not null default '{}'::jsonb;
 insert into public.system_settings(singleton) values (true) on conflict do nothing;
+-- Consulta pública mínima usada pelo agendamento externo quando todos os painéis estão fechados.
+create table if not exists public.keepalive (
+    id boolean primary key default true check (id)
+);
+insert into public.keepalive(id) values (true) on conflict do nothing;
+alter table public.keepalive enable row level security;
+revoke all on table public.keepalive from public, anon, authenticated;
+grant select on table public.keepalive to anon;
+drop policy if exists "keepalive readable" on public.keepalive;
+create policy "keepalive readable" on public.keepalive for select to anon using (id);
 create table if not exists public.panel_profiles (
     device_id uuid primary key references public.devices(device_id) on delete cascade,
     display_name text not null check (char_length(display_name) between 1 and 60),

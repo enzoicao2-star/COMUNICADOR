@@ -1,0 +1,27 @@
+name: Supabase heartbeat
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/supabase-heartbeat.yml']
+  schedule:
+    - cron: '17 3,9,15,21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Consultar o banco
+        env:
+          SUPABASE_URL: https://yofxuiajeyxeacophgdy.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_9vE6ehPLNhoByGInnUAlug_Ndd_fTam
+        run: |
+          response=$(curl --fail --silent --show-error --retry 2 --max-time 20 \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            "$SUPABASE_URL/rest/v1/keepalive?select=id&limit=1")
+          test "$response" = '[{"id":true}]'

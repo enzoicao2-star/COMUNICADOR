@@ -47,6 +47,11 @@ public sealed class AtualizadorReceptor
             return new(false, "direct_unavailable", computador.VersaoReceptor ?? string.Empty,
                 "Este receptor está registrado somente na nuvem e não tem conexão direta disponível.");
         }
+        if (conexao is null && string.IsNullOrWhiteSpace(computador.Token))
+        {
+            return new(false, "direct_unavailable", computador.VersaoReceptor ?? string.Empty,
+                "Este receptor não tem token de pareamento para atualização direta.");
+        }
 
         report?.Invoke(new(8, "Preparando os arquivos oficiais"));
         var arquivos = ReceiverUpdatePackage.Create();

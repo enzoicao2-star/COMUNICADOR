@@ -319,7 +319,9 @@ powershell -NoProfile -NonInteractive -Command ^
     "$target=$env:COMUNICADOR_RECEPTOR_SCRIPT;" ^
     "$argument=[char]34 + $target + [char]34;" ^
     "try { $p=Start-Process -FilePath $env:PYTHONW_EXE -ArgumentList $argument -WorkingDirectory $env:INSTALL_DIR -WindowStyle Hidden -PassThru -ErrorAction Stop } catch { exit 1 };" ^
-    "Start-Sleep -Milliseconds 2000; $p.Refresh(); if ($p.HasExited) { exit 1 } else { exit 0 }"
+    "Start-Sleep -Milliseconds 2000; $p.Refresh(); if (-not $p.HasExited) { exit 0 };" ^
+    "$existing=Get-CimInstance Win32_Process -Filter 'Name=''pythonw.exe''' | Where-Object { $_.CommandLine -like ('*' + $target + '*') };" ^
+    "if ($existing) { exit 0 } else { exit 1 }"
 if errorlevel 1 (
     echo       ERRO: o receptor encerrou logo depois de iniciar.
     echo       Verifique o log em: %LOCALAPPDATA%\Comunicador\Receptor\receptor.log

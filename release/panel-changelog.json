@@ -695,5 +695,15 @@
       "O histórico explica a diferença entre fila, recebimento pelo receptor e exibição, com horário e motivo.",
       "A nebulosa fica estática e as miniaturas de papel de parede evitam pedidos repetidos ao banco."
     ]
+  },
+  {
+    "version": "2.5.68.0",
+    "summary": "Corrige a conexão do receptor e adiciona atividade periódica no Supabase.",
+    "changes": [
+      "O receptor procura o painel na porta correta e evita varreduras repetidas de outros receptores.",
+      "O log do receptor passa a ter limite de tamanho e mantém os eventos recentes.",
+      "A instalação reconhece um receptor já ativo e a atualização remota escolhe a nuvem quando falta pareamento direto.",
+      "Um agendamento externo consulta o Supabase quatro vezes ao dia, inclusive com os painéis fechados."
+    ]
   }
 ]

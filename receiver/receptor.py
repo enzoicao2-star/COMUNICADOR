@@ -22,11 +22,11 @@ import ctypes
 import io
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 import math
 import ntpath
 import os
 import queue
-import re
 import shlex
 import shutil
 import socket
@@ -50,9 +50,10 @@ import protocolo
 from protocolo import ErrorCode, MessageType, ProtocolError
 
 APP_NAME = "Comunicador Receptor"
-RECEIVER_VERSION = "2.5.34"
+RECEIVER_VERSION = "2.5.35"
 REPLY_WAIT_SECONDS = 300
-PANEL_RESCAN_SECONDS = 30
+PANEL_RESCAN_SECONDS = 60
+DEFAULT_PANEL_PORT = 57933
 NO_REPLY_AUTO_CLOSE_SECONDS = 20
 SUPABASE_URL = "https://yofxuiajeyxeacophgdy.supabase.co"
 SUPABASE_KEY = "sb_publishable_9vE6ehPLNhoByGInnUAlug_Ndd_fTam"
@@ -4033,7 +4034,25 @@ def descobrir_paineis(port: int, timeout: float = 4.0) -> list:
 
 def setup_logging(config_dir: Path, test_mode: bool) -> None:
     config_dir.mkdir(parents=True, exist_ok=True)
-    handlers = [logging.FileHandler(config_dir / "receptor.log", encoding="utf-8")]
+    log_path = config_dir / "receptor.log"
+    if log_path.exists() and log_path.stat().st_size > 8 * 1024 * 1024:
+        # O log antigo não tinha limite; conserve os eventos recentes na primeira
+        # abertura após atualizar, sem carregar o arquivo inteiro na memória.
+        temporary = log_path.with_suffix(".log.compact")
+        try:
+            with log_path.open("rb") as original:
+                original.seek(-4 * 1024 * 1024, os.SEEK_END)
+                recent = original.read()
+            first_line = recent.find(b"\n")
+            temporary.write_bytes(recent[first_line + 1:] if first_line >= 0 else recent)
+            os.replace(temporary, log_path)
+        except OSError:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+    handlers = [RotatingFileHandler(log_path, maxBytes=4 * 1024 * 1024,
+                                    backupCount=3, encoding="utf-8")]
     # Test hosts read stdout only until the READY line. Logging every request
     # there eventually fills their pipe and blocks a receiver thread mid-send.
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", handlers=handlers)
@@ -4053,11 +4072,15 @@ def parse_args(argv=None):
              "o receptor procura paineis na rede automaticamente.")
     parser.add_argument(
         "--painel-porta", type=int, default=None,
-        help="Porta TCP em que o painel escuta (padrao: a mesma de --port).")
+        help=f"Porta TCP em que o painel escuta (padrao: {DEFAULT_PANEL_PORT}).")
     parser.add_argument(
         "--sem-conexao-reversa", action="store_true",
         help="Nao disca para paineis; so espera conexoes de entrada.")
     return parser.parse_args(argv)
+
+
+def panel_port(args) -> int:
+    return args.painel_porta if args.painel_porta is not None else DEFAULT_PANEL_PORT
 
 
 _receiver_instance_mutex = None
@@ -4143,7 +4166,7 @@ def main(argv=None) -> int:
     # Assim esta máquina não precisa de nenhuma porta de entrada liberada.
     conexoes_reversas = []
 
-    porta_painel = args.painel_porta or args.port
+    porta_painel = panel_port(args)
 
     def iniciar_conexoes_reversas():
         """Mantém conexão com os painéis, procurando de novo enquanto não achar.

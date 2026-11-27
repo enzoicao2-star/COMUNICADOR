@@ -19,9 +19,15 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import protocolo  # noqa: E402
+import receptor  # noqa: E402
 from protocolo import MessageType  # noqa: E402
 
 RECEPTOR_PATH = Path(__file__).resolve().parent.parent / "receptor.py"
+
+
+def test_porta_padrao_da_conexao_reversa_e_a_porta_do_painel():
+    assert receptor.panel_port(receptor.parse_args([])) == 57933
+    assert receptor.panel_port(receptor.parse_args(["--painel-porta", "12345"])) == 12345
 
 
 def _ler(sock, buffer):
