@@ -821,46 +821,53 @@ public sealed class CloudSyncService : IDisposable
 
     private async Task RunAsync(CancellationToken ct)
     {
+        var nextFullSync = DateTimeOffset.MinValue;
         while (!ct.IsCancellationRequested)
         {
-            var retryDelay = TimeSpan.FromSeconds(15);
+            // A presença precisa ser recente para o card não ficar offline. Perfis,
+            // badges e configuração global mudam raramente e são bem maiores.
+            var retryDelay = TimeSpan.FromSeconds(30);
             try
             {
                 var state = await RegisterCurrentDeviceAsync(ct).ConfigureAwait(false);
-                // Primeiro recebe o perfil compartilhado. Enviar o cache local antes
-                // disso restaurava apelidos antigos por cima da edicao de outro painel.
-                await SynchronizeOnceAsync(ct, state).ConfigureAwait(false);
-                if (_profiles.Obter(_settings.PainelId) is null && _lastCloudOwnProfile is null)
+                if (DateTimeOffset.UtcNow >= nextFullSync)
                 {
-                    _profiles.Salvar(_settings.PainelId, _settings.NomePainel, IsAdmin,
-                        [], _settings.PainelId);
+                    // Primeiro recebe o perfil compartilhado. Enviar o cache local antes
+                    // disso restaurava apelidos antigos por cima da edicao de outro painel.
+                    await SynchronizeOnceAsync(ct, state).ConfigureAwait(false);
+                    if (_profiles.Obter(_settings.PainelId) is null && _lastCloudOwnProfile is null)
+                    {
+                        _profiles.Salvar(_settings.PainelId, _settings.NomePainel, IsAdmin,
+                            [], _settings.PainelId);
+                    }
+                    var profileChanged = false;
+                    var pendingRejected = false;
+                    foreach (var pending in _profiles.ObterPendentes())
+                    {
+                        if (!CanEdit(pending.ComputerId))
+                        {
+                            _profiles.DescartarPendente(pending.ComputerId, pending.RevisaoLocalPendente);
+                            pendingRejected = true;
+                            continue;
+                        }
+                        try
+                        {
+                            profileChanged |= await UploadProfileAsync(pending.ComputerId,
+                                pending.NomePublico, NormalizeBadges(pending.ComputerId, pending.Badges),
+                                pending.RevisaoLocalPendente, ct).ConfigureAwait(false);
+                        }
+                        catch (HttpRequestException ex) when (!ct.IsCancellationRequested)
+                        {
+                            // Um perfil sem permissão não deve impedir mensagens e
+                            // lembretes de serem recebidos neste mesmo ciclo.
+                            Logger.Warning($"Perfil de {pending.ComputerId} ainda não sincronizado: {ex.Message}");
+                            Status = $"Perfil pendente de sincronização: {ex.Message}";
+                            StateChanged?.Invoke();
+                        }
+                    }
+                    if (profileChanged || pendingRejected) await SynchronizeOnceAsync(ct).ConfigureAwait(false);
+                    nextFullSync = DateTimeOffset.UtcNow.AddMinutes(2);
                 }
-                var profileChanged = false;
-                var pendingRejected = false;
-                foreach (var pending in _profiles.ObterPendentes())
-                {
-                    if (!CanEdit(pending.ComputerId))
-                    {
-                        _profiles.DescartarPendente(pending.ComputerId, pending.RevisaoLocalPendente);
-                        pendingRejected = true;
-                        continue;
-                    }
-                    try
-                    {
-                        profileChanged |= await UploadProfileAsync(pending.ComputerId,
-                            pending.NomePublico, NormalizeBadges(pending.ComputerId, pending.Badges),
-                            pending.RevisaoLocalPendente, ct).ConfigureAwait(false);
-                    }
-                    catch (HttpRequestException ex) when (!ct.IsCancellationRequested)
-                    {
-                        // Um perfil sem permissão não deve impedir mensagens e
-                        // lembretes de serem recebidos neste mesmo ciclo.
-                        Logger.Warning($"Perfil de {pending.ComputerId} ainda não sincronizado: {ex.Message}");
-                        Status = $"Perfil pendente de sincronização: {ex.Message}";
-                        StateChanged?.Invoke();
-                    }
-                }
-                if (profileChanged || pendingRejected) await SynchronizeOnceAsync(ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

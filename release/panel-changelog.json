@@ -714,5 +714,15 @@
       "Uma falha de renovação por limite de tráfego não cria novas sessões repetidamente.",
       "O painel explica o bloqueio e as entregas locais do receptor continuam disponíveis."
     ]
+  },
+  {
+    "version": "2.5.70.0",
+    "summary": "Reduz consultas repetidas ao Supabase sem atrasar as entregas.",
+    "changes": [
+      "Perfis, badges, computadores e configurações completas passam a ser sincronizados a cada dois minutos, em vez de a cada 15 segundos.",
+      "O registro de presença continua a cada 30 segundos para manter o estado online atualizado.",
+      "Mensagens e mídias continuam no canal rápido e na busca de entregas separada.",
+      "O painel reconhece a versão 2.5.36 do receptor."
+    ]
   }
 ]
