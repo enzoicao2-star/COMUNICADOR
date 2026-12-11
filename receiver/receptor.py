@@ -50,7 +50,7 @@ import protocolo
 from protocolo import ErrorCode, MessageType, ProtocolError
 
 APP_NAME = "Comunicador Receptor"
-RECEIVER_VERSION = "2.5.35"
+RECEIVER_VERSION = "2.5.36"
 REPLY_WAIT_SECONDS = 300
 PANEL_RESCAN_SECONDS = 60
 DEFAULT_PANEL_PORT = 57933
@@ -1399,21 +1399,28 @@ class CloudDeliveryWorker(threading.Thread):
         self._receiver_update_started = False
         self._activity_wake = threading.Event()
         self._next_device_registration = 0.0
+        self._quota_retry_at = 0.0
 
     def stop(self):
         self._stop_event.set()
 
-    @staticmethod
-    def _json_request(path, method="GET", body=None, access_token=None):
+    def _json_request(self, path, method="GET", body=None, access_token=None):
+        if time.monotonic() < self._quota_retry_at:
+            raise OSError("Supabase suspenso por limite de tráfego; aguardando nova tentativa.")
         dados = None if body is None else json.dumps(body).encode("utf-8")
         headers = {"apikey": SUPABASE_KEY, "Content-Type": "application/json"}
         if access_token:
             headers["Authorization"] = f"Bearer {access_token}"
         request = urllib.request.Request(
             SUPABASE_URL + path, data=dados, headers=headers, method=method)
-        with urllib.request.urlopen(request, timeout=15) as response:
-            conteudo = response.read()
-            return json.loads(conteudo.decode("utf-8")) if conteudo else None
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                conteudo = response.read()
+                return json.loads(conteudo.decode("utf-8")) if conteudo else None
+        except urllib.error.HTTPError as exc:
+            if exc.code == 402:
+                self._quota_retry_at = time.monotonic() + 15 * 60
+            raise
 
     def _download_delivery_media(self, path: str) -> bytes:
         session = self._obter_sessao()
@@ -1516,6 +1523,8 @@ class CloudDeliveryWorker(threading.Thread):
         return None
 
     def _obter_sessao(self):
+        if time.monotonic() < getattr(self, "_quota_retry_at", 0.0):
+            raise OSError("Supabase suspenso por limite de tráfego; aguardando nova tentativa.")
         with self._session_lock:
             if self._session is None:
                 self._session = self._ler_sessao_arquivo()
@@ -1533,7 +1542,9 @@ class CloudDeliveryWorker(threading.Thread):
                     self._session = self._json_request(
                         "/auth/v1/token?grant_type=refresh_token", "POST",
                         {"refresh_token": self._session["refresh_token"]})
-                except (OSError, urllib.error.URLError, ValueError):
+                except urllib.error.HTTPError as exc:
+                    if exc.code not in (400, 401, 403):
+                        raise
                     salva = self._ler_sessao_arquivo()
                     if (salva and salva.get("refresh_token") != self._session.get("refresh_token")
                             and int(salva.get("expires_at", 0)) > agora + 60):
@@ -1708,6 +1719,9 @@ class CloudDeliveryWorker(threading.Thread):
 
         retry_delay = 1
         while not self._stop_event.is_set():
+            if time.monotonic() < self._quota_retry_at:
+                self._stop_event.wait(self._quota_retry_at - time.monotonic())
+                continue
             connection = None
             try:
                 session = self._obter_sessao()
@@ -2206,15 +2220,16 @@ class CloudDeliveryWorker(threading.Thread):
                             local_file.unlink(missing_ok=True)
                         except (OSError, ValueError, TypeError, KeyError) as exc:
                             logging.warning("Entrega local será tentada novamente: %s", exc)
-                if time.monotonic() >= self._next_device_registration:
-                    self._registrar()
-                    self._next_device_registration = time.monotonic() + 20
-                self._activity_wake.clear()
-                self._atualizar_receptor_automaticamente()
-                for delivery in self._buscar_entregas():
-                    self._mostrar_entrega(delivery)
-                for delivery in self._buscar_respostas():
-                    self._mostrar_resposta(delivery)
+                if time.monotonic() >= self._quota_retry_at:
+                    if time.monotonic() >= self._next_device_registration:
+                        self._registrar()
+                        self._next_device_registration = time.monotonic() + 20
+                    self._activity_wake.clear()
+                    self._atualizar_receptor_automaticamente()
+                    for delivery in self._buscar_entregas():
+                        self._mostrar_entrega(delivery)
+                    for delivery in self._buscar_respostas():
+                        self._mostrar_resposta(delivery)
             except (OSError, ValueError, KeyError, urllib.error.URLError) as exc:
                 logging.warning("Sincronização Supabase indisponível: %s", exc)
             self._activity_wake.wait(CLOUD_POLL_SECONDS)

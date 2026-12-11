@@ -8,7 +8,7 @@ public static class ProtocolConstants
     public const string CurrentPanelVersion = "2.5.27.2";
 #else
     public const string CurrentReceiverVersion = "2.5.35";
-    public const string CurrentPanelVersion = "2.5.68";
+    public const string CurrentPanelVersion = "2.5.69";
 #endif
     public const string MinimumManagedReceiverVersion = "2.1.0";
 

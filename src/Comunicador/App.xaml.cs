@@ -277,6 +277,17 @@ public partial class App : Application
 
     private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        if (e.Exception is Services.SupabaseQuotaExceededException)
+        {
+            Logger.Warning("Ação indisponível: projeto Supabase suspenso por limite de tráfego.");
+            MessageBox.Show(
+                "O Supabase suspendeu temporariamente o projeto por limite de tráfego. " +
+                "O envio pela nuvem não foi concluído. Verifique o uso na conta Supabase; " +
+                "o painel tentará se reconectar automaticamente.",
+                "Comunicador", MessageBoxButton.OK, MessageBoxImage.Information);
+            e.Handled = true;
+            return;
+        }
         Logger.Error($"Exceção não tratada (UI): {e.Exception}");
         MessageBox.Show(
             $"Ocorreu um erro inesperado:\n\n{e.Exception.Message}\n\nDetalhes em: {Storage.AppPaths.LogFile}",

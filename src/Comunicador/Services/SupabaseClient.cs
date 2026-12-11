@@ -13,6 +13,15 @@ namespace Comunicador.Services;
 
 public sealed class SupabaseClient
 {
+    public static readonly TimeSpan QuotaRetryAfter = TimeSpan.FromMinutes(15);
+    private static long _quotaRetryAtTicks;
+    public static bool IsQuotaRestricted => DateTime.UtcNow.Ticks < Interlocked.Read(ref _quotaRetryAtTicks);
+
+    private static void ThrowIfQuotaRestricted()
+    {
+        if (IsQuotaRestricted)
+            throw new SupabaseQuotaExceededException();
+    }
     public const string ProjectUrl = "https://yofxuiajeyxeacophgdy.supabase.co";
     public const string PublishableKey = "sb_publishable_9vE6ehPLNhoByGInnUAlug_Ndd_fTam";
     private const int LargeDeliveryPayloadThresholdBytes = 512 * 1024;
@@ -296,7 +305,9 @@ public sealed class SupabaseClient
     private async Task<HttpRequestMessage> CreateRequestAsync(
         HttpMethod method, string path, string? body, CancellationToken ct, HttpClient? client = null)
     {
+        ThrowIfQuotaRestricted();
         var session = await EnsureSessionAsync(ct, client).ConfigureAwait(false);
+        ThrowIfQuotaRestricted();
         var request = new HttpRequestMessage(method, ProjectUrl + path);
         request.Headers.TryAddWithoutValidation("apikey", PublishableKey);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
@@ -306,6 +317,7 @@ public sealed class SupabaseClient
 
     private async Task<CloudSession> EnsureSessionAsync(CancellationToken ct, HttpClient? client = null)
     {
+        ThrowIfQuotaRestricted();
         client ??= _http;
         await _sessionGate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -336,7 +348,8 @@ public sealed class SupabaseClient
                     SaveSession(_session);
                     return _session;
                 }
-                catch (HttpRequestException)
+                catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.BadRequest
+                    or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
                     savedSession = LoadSession();
                     if (savedSession is not null
@@ -360,6 +373,7 @@ public sealed class SupabaseClient
     private async Task<CloudSession> RequestSessionAsync(string path, string body, CancellationToken ct,
         HttpClient? client = null)
     {
+        ThrowIfQuotaRestricted();
         client ??= _http;
         using var request = new HttpRequestMessage(HttpMethod.Post, ProjectUrl + path);
         request.Headers.TryAddWithoutValidation("apikey", PublishableKey);
@@ -408,9 +422,20 @@ public sealed class SupabaseClient
         if (response.IsSuccessStatusCode) return;
         var detail = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (detail.Length > 500) detail = detail[..500];
-        throw new HttpRequestException($"Supabase respondeu {(int)response.StatusCode}: {detail}");
+        if (response.StatusCode == HttpStatusCode.PaymentRequired
+            && detail.Contains("exceed_egress_quota", StringComparison.OrdinalIgnoreCase))
+        {
+            Interlocked.Exchange(ref _quotaRetryAtTicks, DateTime.UtcNow.Add(QuotaRetryAfter).Ticks);
+            throw new SupabaseQuotaExceededException();
+        }
+        throw new HttpRequestException($"Supabase respondeu {(int)response.StatusCode}: {detail}",
+            null, response.StatusCode);
     }
 }
+
+public sealed class SupabaseQuotaExceededException() : HttpRequestException(
+    "O Supabase suspendeu este projeto por limite de tráfego. A sincronização será tentada novamente em 15 minutos.",
+    null, HttpStatusCode.PaymentRequired);
 
 public sealed class CloudSession
 {

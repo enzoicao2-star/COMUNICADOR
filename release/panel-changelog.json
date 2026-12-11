@@ -705,5 +705,14 @@
       "A instalação reconhece um receptor já ativo e a atualização remota escolhe a nuvem quando falta pareamento direto.",
       "Um agendamento externo consulta o Supabase quatro vezes ao dia, inclusive com os painéis fechados."
     ]
+  },
+  {
+    "version": "2.5.69.0",
+    "summary": "Evita tentativas repetidas quando o Supabase suspende o projeto por limite de tráfego.",
+    "changes": [
+      "O painel e o receptor aguardam 15 minutos após o bloqueio 402 antes de consultar a nuvem novamente.",
+      "Uma falha de renovação por limite de tráfego não cria novas sessões repetidamente.",
+      "O painel explica o bloqueio e as entregas locais do receptor continuam disponíveis."
+    ]
   }
 ]

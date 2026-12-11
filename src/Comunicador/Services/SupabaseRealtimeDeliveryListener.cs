@@ -38,6 +38,12 @@ public sealed class SupabaseRealtimeDeliveryListener
             {
                 return;
             }
+            catch (SupabaseQuotaExceededException)
+            {
+                Logger.Warning("Canal rápido suspenso por 15 minutos: limite de tráfego do Supabase.");
+                try { await Task.Delay(SupabaseClient.QuotaRetryAfter, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            }
             catch (Exception ex) when (ex is WebSocketException or IOException or HttpRequestException
                 or JsonException or InvalidOperationException or ArgumentException or TimeoutException)
             {

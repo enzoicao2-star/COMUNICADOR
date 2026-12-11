@@ -743,6 +743,7 @@ public sealed class CloudSyncService : IDisposable
     {
         while (!ct.IsCancellationRequested)
         {
+            var retryDelay = TimeSpan.FromSeconds(5);
             try
             {
                 var deliveriesTask = _client.ClaimDueDeliveriesAsync(ct);
@@ -784,13 +785,25 @@ public sealed class CloudSyncService : IDisposable
             {
                 return;
             }
+            catch (SupabaseQuotaExceededException)
+            {
+                retryDelay = SupabaseClient.QuotaRetryAfter;
+                Logger.Warning("Busca de entregas suspensa por 15 minutos: limite de tráfego do Supabase.",
+                    "sincronizacao");
+            }
             catch (Exception ex)
             {
                 Logger.Warning($"Busca de entregas pela nuvem será repetida: {ex.Message}",
                     "sincronizacao", ex.ToString());
             }
 
-            try { await _deliveryWake.WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false); }
+            try
+            {
+                if (retryDelay == SupabaseClient.QuotaRetryAfter)
+                    await Task.Delay(retryDelay, ct).ConfigureAwait(false);
+                else
+                    await _deliveryWake.WaitAsync(retryDelay, ct).ConfigureAwait(false);
+            }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
         }
     }
@@ -810,6 +823,7 @@ public sealed class CloudSyncService : IDisposable
     {
         while (!ct.IsCancellationRequested)
         {
+            var retryDelay = TimeSpan.FromSeconds(15);
             try
             {
                 var state = await RegisterCurrentDeviceAsync(ct).ConfigureAwait(false);
@@ -852,6 +866,13 @@ public sealed class CloudSyncService : IDisposable
             {
                 return;
             }
+            catch (SupabaseQuotaExceededException)
+            {
+                retryDelay = SupabaseClient.QuotaRetryAfter;
+                Status = "Supabase suspenso por limite de tráfego. Nova tentativa em 15 minutos.";
+                Logger.Warning(Status, "sincronizacao");
+                StateChanged?.Invoke();
+            }
             catch (Exception ex)
             {
                 Status = $"Supabase indisponível: {ex.Message}";
@@ -865,7 +886,7 @@ public sealed class CloudSyncService : IDisposable
                 }
             }
 
-            try { await Task.Delay(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false); }
+            try { await Task.Delay(retryDelay, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
         }
     }

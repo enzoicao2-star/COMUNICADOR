@@ -2,6 +2,9 @@ import json
 import sys
 import threading
 import time
+import io
+import urllib.error
+import pytest
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -70,6 +73,29 @@ def test_cloud_session_reuses_newer_session_from_panel(tmp_path):
     worker._json_request = lambda *_args: (_ for _ in ()).throw(AssertionError("unexpected refresh"))
 
     assert worker._obter_sessao()["access_token"] == "fresh"
+
+
+def test_quota_restriction_does_not_create_new_session(tmp_path, monkeypatch):
+    worker = _session_worker(tmp_path)
+    worker._quota_retry_at = 0.0
+    worker._session = {"access_token": "expired", "refresh_token": "old", "expires_at": 1}
+    requests = []
+
+    def restricted(request, timeout):
+        requests.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 402, "quota", {}, io.BytesIO(b"quota"))
+
+    monkeypatch.setattr(receptor.urllib.request, "urlopen", restricted)
+    with pytest.raises(urllib.error.HTTPError) as error:
+        worker._obter_sessao()
+    assert error.value.code == 402
+    assert len(requests) == 1
+    assert "/auth/v1/token" in requests[0]
+    assert worker._quota_retry_at > time.monotonic()
+
+    with pytest.raises(OSError):
+        worker._obter_sessao()
+    assert len(requests) == 1
 
 
 def _worker(media_blocked=False, is_owner=False):
