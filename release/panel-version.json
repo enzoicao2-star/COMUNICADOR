@@ -1,11 +1,12 @@
 {
-  "version": "2.5.69.0",
-  "download_url": "https://raw.githubusercontent.com/enzoicao2-star/COMUNICADOR/ab1a9c5bc6d462228258316f34a1032c88690742/release/Comunicador.exe",
-  "sha256": "CBF17D4D170C7770B8203D997CC1E74F2095346F98F214DCA567ABA30DA97104",
-  "summary": "Evita tentativas repetidas quando o Supabase suspende o projeto por limite de tráfego.",
+  "version": "2.5.70.0",
+  "download_url": "https://raw.githubusercontent.com/enzoicao2-star/COMUNICADOR/0a8782e4d30dc81c34b66f987537e53357bd9f7e/release/Comunicador.exe",
+  "sha256": "1B73BB60BE4EF0B08508BE2BCB6388BC0434B6C334010A31B3B28BCB506624BA",
+  "summary": "Reduz consultas repetidas ao Supabase sem atrasar as entregas.",
   "changes": [
-    "O painel e o receptor aguardam 15 minutos após o bloqueio 402 antes de consultar a nuvem novamente.",
-    "Uma falha de renovação por limite de tráfego não cria novas sessões repetidamente.",
-    "O painel explica o bloqueio e as entregas locais do receptor continuam disponíveis."
+    "Perfis, badges, computadores e configurações completas passam a ser sincronizados a cada dois minutos, em vez de a cada 15 segundos.",
+    "O registro de presença continua a cada 30 segundos para manter o estado online atualizado.",
+    "Mensagens e mídias continuam no canal rápido e na busca de entregas separada.",
+    "O painel reconhece a versão 2.5.36 do receptor."
   ]
 }
