@@ -1,7 +1,7 @@
 {
   "version": "2.5.69.0",
-  "download_url": "https://raw.githubusercontent.com/enzoicao2-star/COMUNICADOR/dd7a0ca760d5993c16c9755805da7d23353269d2/release/Comunicador.exe",
-  "sha256": "A9BBCB336EC5A6ED4156A173D37B3E06551916E25B251C50031A34A2AA0FC8EF",
+  "download_url": "https://raw.githubusercontent.com/enzoicao2-star/COMUNICADOR/ab1a9c5bc6d462228258316f34a1032c88690742/release/Comunicador.exe",
+  "sha256": "CBF17D4D170C7770B8203D997CC1E74F2095346F98F214DCA567ABA30DA97104",
   "summary": "Evita tentativas repetidas quando o Supabase suspende o projeto por limite de tráfego.",
   "changes": [
     "O painel e o receptor aguardam 15 minutos após o bloqueio 402 antes de consultar a nuvem novamente.",
