@@ -2130,7 +2130,7 @@ class CloudDeliveryWorker(threading.Thread):
         if self._receiver_update_started:
             return
 
-        if agora >= self._last_policy_refresh:
+        if agora >= self._last_policy_refresh and agora >= self._quota_retry_at:
             self._last_policy_refresh = agora + 60
             try:
                 state = self._autorizado("/rest/v1/rpc/get_global_config", "POST", {}) or []
@@ -2220,12 +2220,12 @@ class CloudDeliveryWorker(threading.Thread):
                             local_file.unlink(missing_ok=True)
                         except (OSError, ValueError, TypeError, KeyError) as exc:
                             logging.warning("Entrega local será tentada novamente: %s", exc)
+                self._atualizar_receptor_automaticamente()
                 if time.monotonic() >= self._quota_retry_at:
                     if time.monotonic() >= self._next_device_registration:
                         self._registrar()
                         self._next_device_registration = time.monotonic() + 20
                     self._activity_wake.clear()
-                    self._atualizar_receptor_automaticamente()
                     for delivery in self._buscar_entregas():
                         self._mostrar_entrega(delivery)
                     for delivery in self._buscar_respostas():
